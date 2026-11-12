@@ -97,3 +97,5 @@ func (p *Project) RecordPoll(commit string, pollErr error) {
 	p.lastSeenCommit = commit
 	p.lastPollError = ""
 }
+
+func (p *Project) setDependsOn(deps []uuid.UUID) { p.dependsOn = slices.Clone(deps) }
