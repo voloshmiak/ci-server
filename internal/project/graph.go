@@ -112,6 +112,11 @@ func (g *Graph) Plan(initiator uuid.UUID, heads, lastSuccess map[uuid.UUID]strin
 	return g.inOrder(selected)
 }
 
+func (g *Graph) Project(id uuid.UUID) (*Project, bool) {
+	p, ok := g.projects[id]
+	return p, ok
+}
+
 func (g *Graph) dependentsOf(id uuid.UUID) []uuid.UUID {
 	var out []uuid.UUID
 	for candidate, deps := range g.deps {
