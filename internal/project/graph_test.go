@@ -193,3 +193,14 @@ func TestPlanAddsStaleUpstream(t *testing.T) {
 		t.Errorf("plan without lastSuccess mismatch (-want +got):\n%s", diff)
 	}
 }
+
+func TestGraphProjectLookup(t *testing.T) {
+	d := newDiamond(t)
+	got, ok := d.graph.Project(d.api.ID())
+	if !ok || got != d.api {
+		t.Fatalf("Project(api) = %v, %v", got, ok)
+	}
+	if _, ok := d.graph.Project(uuid.NewV7()); ok {
+		t.Fatal("Project(unknown) found")
+	}
+}
