@@ -124,44 +124,189 @@ func (f *fakeProducts) ByName(_ context.Context, name project.Name) (*project.Pr
 
 type fakeBuilds struct {
 	active map[uuid.UUID]bool
+	runs   []build.Run
+	order  []uuid.UUID
+	byID   map[uuid.UUID]build.Snapshot
+	steps  map[uuid.UUID][]build.Step
 }
 
 func (f *fakeBuilds) HasActive(_ context.Context, id uuid.UUID) (bool, error) {
-	return f.active[id], nil
+	if f.active[id] {
+		return true, nil
+	}
+	for _, b := range f.all() {
+		if b.ProjectID() == id && (b.Status() == build.StatusQueued || b.Status() == build.StatusRunning) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
-func (f *fakeBuilds) AddRun(context.Context, build.Run, []*build.Build) error { return nil }
-
-func (f *fakeBuilds) NextLeasable(context.Context) (*build.Build, error) { return nil, nil }
-
-func (f *fakeBuilds) UpdateByID(context.Context, uuid.UUID, build.Update) (*build.Build, error) {
-	return nil, build.ErrNotFound
+func (f *fakeBuilds) AddRun(_ context.Context, run build.Run, builds []*build.Build) error {
+	f.runs = append(f.runs, run)
+	for _, b := range builds {
+		f.store(b)
+	}
+	return nil
 }
 
-func (f *fakeBuilds) QueuedInRun(context.Context, uuid.UUID) ([]*build.Build, error) {
+func (f *fakeBuilds) NextLeasable(context.Context) (*build.Build, error) {
+	all := f.all()
+	for _, candidate := range all {
+		if candidate.Status() != build.StatusQueued {
+			continue
+		}
+		if f.leasable(candidate, all) {
+			return candidate, nil
+		}
+	}
 	return nil, nil
 }
 
-func (f *fakeBuilds) Running(context.Context) ([]*build.Build, error) { return nil, nil }
+func (f *fakeBuilds) UpdateByID(_ context.Context, id uuid.UUID, update build.Update) (*build.Build, error) {
+	b, err := f.load(id)
+	if err != nil {
+		return nil, err
+	}
+	if err = update(b); err != nil {
+		return nil, err
+	}
+	f.store(b)
+	return b, nil
+}
+
+func (f *fakeBuilds) QueuedInRun(_ context.Context, runID uuid.UUID) ([]*build.Build, error) {
+	var out []*build.Build
+	for _, b := range f.all() {
+		if b.RunID() == runID && b.Status() == build.StatusQueued {
+			out = append(out, b)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeBuilds) Running(context.Context) ([]*build.Build, error) {
+	var out []*build.Build
+	for _, b := range f.all() {
+		if b.Status() == build.StatusRunning {
+			out = append(out, b)
+		}
+	}
+	return out, nil
+}
 
 func (f *fakeBuilds) LastSuccessCommits(context.Context) (map[uuid.UUID]string, error) {
-	return nil, nil
+	out := make(map[uuid.UUID]string)
+	for _, b := range f.all() {
+		if b.Status() == build.StatusSuccess {
+			out[b.ProjectID()] = b.Commit()
+		}
+	}
+	return out, nil
 }
 
-func (f *fakeBuilds) SaveStep(context.Context, uuid.UUID, build.Step) error { return nil }
+func (f *fakeBuilds) SaveStep(_ context.Context, id uuid.UUID, s build.Step) error {
+	if f.steps == nil {
+		f.steps = make(map[uuid.UUID][]build.Step)
+	}
+	f.steps[id] = append(f.steps[id], s)
+	return nil
+}
 
-type fakeLogs struct{}
+func (f *fakeBuilds) store(b *build.Build) {
+	if f.byID == nil {
+		f.byID = make(map[uuid.UUID]build.Snapshot)
+	}
+	if _, ok := f.byID[b.ID()]; !ok {
+		f.order = append(f.order, b.ID())
+	}
+	f.byID[b.ID()] = b.Snapshot()
+}
 
-func (fakeLogs) Append(context.Context, uuid.UUID, build.LogChunk) error { return nil }
+func (f *fakeBuilds) load(id uuid.UUID) (*build.Build, error) {
+	s, ok := f.byID[id]
+	if !ok {
+		return nil, build.ErrNotFound
+	}
+	return build.Restore(s)
+}
 
-type fakeEvents struct{}
+func (f *fakeBuilds) all() []*build.Build {
+	out := make([]*build.Build, 0, len(f.order))
+	for _, id := range f.order {
+		b, _ := f.load(id)
+		out = append(out, b)
+	}
+	return out
+}
 
-func (fakeEvents) Publish(context.Context, ...build.Event) error { return nil }
+func (f *fakeBuilds) forProject(projectID uuid.UUID) *build.Build {
+	for _, b := range f.all() {
+		if b.ProjectID() == projectID {
+			return b
+		}
+	}
+	return nil
+}
+
+func (f *fakeBuilds) leasable(candidate *build.Build, all []*build.Build) bool {
+	for _, other := range all {
+		if other.ProjectID() == candidate.ProjectID() && other.Status() == build.StatusRunning {
+			return false
+		}
+	}
+	for _, dep := range candidate.Deps() {
+		for _, other := range all {
+			sameRunDep := other.RunID() == candidate.RunID() && other.ProjectID() == dep.ProjectID
+			if sameRunDep && other.Status() != build.StatusSuccess {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+type fakeLogs struct {
+	chunks map[uuid.UUID][]build.LogChunk
+}
+
+func (f *fakeLogs) Append(_ context.Context, id uuid.UUID, c build.LogChunk) error {
+	if f.chunks == nil {
+		f.chunks = make(map[uuid.UUID][]build.LogChunk)
+	}
+	f.chunks[id] = append(f.chunks[id], c)
+	return nil
+}
+
+type fakeEvents struct {
+	published []build.Event
+}
+
+func (f *fakeEvents) Publish(_ context.Context, events ...build.Event) error {
+	f.published = append(f.published, events...)
+	return nil
+}
+
+type fakeHeads struct {
+	commits map[string]string
+	errs    map[string]error
+	calls   []string
+}
+
+func (f *fakeHeads) Head(_ context.Context, repoURL, _ string) (string, error) {
+	f.calls = append(f.calls, repoURL)
+	if err := f.errs[repoURL]; err != nil {
+		return "", err
+	}
+	return f.commits[repoURL], nil
+}
 
 type fakeTx struct {
 	projects *fakeProjects
 	products *fakeProducts
 	builds   *fakeBuilds
+	logs     *fakeLogs
+	events   *fakeEvents
 	calls    int
 }
 
@@ -170,6 +315,8 @@ func newFakeTx() *fakeTx {
 		projects: &fakeProjects{},
 		products: &fakeProducts{},
 		builds:   &fakeBuilds{},
+		logs:     &fakeLogs{},
+		events:   &fakeEvents{},
 	}
 }
 
@@ -183,18 +330,22 @@ func (f *fakeTx) Transact(ctx context.Context, fn func(usecase.Adapters) error) 
 		projects[id] = copyProject(p)
 	}
 	products := maps.Clone(f.products.byID)
-	err := fn(usecase.Adapters{
-		Projects: f.projects,
-		Products: f.products,
-		Builds:   f.builds,
-		Logs:     fakeLogs{},
-		Events:   fakeEvents{},
-	})
+	err := fn(f.adapters())
 	if err != nil {
 		f.projects.byID = projects
 		f.products.byID = products
 	}
 	return err
+}
+
+func (f *fakeTx) adapters() usecase.Adapters {
+	return usecase.Adapters{
+		Projects: f.projects,
+		Products: f.products,
+		Builds:   f.builds,
+		Logs:     f.logs,
+		Events:   f.events,
+	}
 }
 
 func (f *fakeTx) addProject(t *testing.T, name string, productID *uuid.UUID, deps ...*project.Project) *project.Project {
@@ -223,4 +374,37 @@ func (f *fakeTx) addProject(t *testing.T, name string, productID *uuid.UUID, dep
 		return updated
 	}
 	return p
+}
+
+type diamond struct {
+	tx    *fakeTx
+	heads *fakeHeads
+	core  *project.Project
+	api   *project.Project
+	web   *project.Project
+	app   *project.Project
+}
+
+func newDiamond(t *testing.T) diamond {
+	t.Helper()
+	tx := newFakeTx()
+	core := tx.addProject(t, "core", nil)
+	api := tx.addProject(t, "api", nil, core)
+	web := tx.addProject(t, "web", nil, core)
+	app := tx.addProject(t, "app", nil, api, web)
+	heads := &fakeHeads{commits: map[string]string{}}
+	for _, p := range []*project.Project{core, api, web, app} {
+		heads.commits[p.RepoURL().String()] = "head-" + p.Name().String()
+	}
+	return diamond{tx: tx, heads: heads, core: core, api: api, web: web, app: app}
+}
+
+func (d diamond) trigger(t *testing.T, initiator *project.Project) uuid.UUID {
+	t.Helper()
+	runID, err := usecase.NewTriggerRun(d.tx, d.heads, usecase.NewCoordinator()).Execute(
+		t.Context(), usecase.RunRequest{ProjectID: initiator.ID(), Cause: build.CauseManual})
+	if err != nil {
+		t.Fatalf("TriggerRun.Execute() error: %v", err)
+	}
+	return runID
 }
