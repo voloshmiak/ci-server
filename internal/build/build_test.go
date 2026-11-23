@@ -56,7 +56,7 @@ func TestInvalidTransitionChangesNothing(t *testing.T) {
 	if diff := cmp.Diff(before, b.Snapshot()); diff != "" {
 		t.Fatal(diff)
 	}
-	if len(b.Events()) != 1 {
+	if len(b.Events()) != 2 {
 		t.Fatalf("events = %d", len(b.Events()))
 	}
 }
@@ -171,10 +171,10 @@ func TestEventsRecordEachTransition(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := b.Events()
-	if len(events) != 2 {
+	if len(events) != 3 {
 		t.Fatalf("events = %d", len(events))
 	}
-	want := []Status{StatusRunning, StatusFailed}
+	want := []Status{StatusQueued, StatusRunning, StatusFailed}
 	for i, e := range events {
 		sc, ok := e.(StatusChanged)
 		if !ok {
@@ -185,6 +185,9 @@ func TestEventsRecordEachTransition(t *testing.T) {
 		}
 		if sc.Meta().AggregateID != b.ID() {
 			t.Fatalf("aggregate id = %s", sc.Meta().AggregateID)
+		}
+		if version := sc.Meta().ID.String()[14]; version != '7' {
+			t.Fatalf("event id %s has version %c, want 7", sc.Meta().ID, version)
 		}
 	}
 }

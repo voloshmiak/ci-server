@@ -3,7 +3,9 @@ package usecase_test
 import (
 	"context"
 	"maps"
+	"strconv"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/voloshmiak/ci-server/internal/build"
@@ -12,22 +14,16 @@ import (
 )
 
 type fakeProjects struct {
-	byID map[uuid.UUID]*project.Project
+	byID       map[uuid.UUID]*project.Project
+	graphCalls int
 }
 
 func copyProject(p *project.Project) *project.Project {
 	return project.Restore(p.Snapshot())
 }
 
-func (f *fakeProjects) clones() []*project.Project {
-	out := make([]*project.Project, 0, len(f.byID))
-	for _, p := range f.byID {
-		out = append(out, copyProject(p))
-	}
-	return out
-}
-
 func (f *fakeProjects) Graph(context.Context) (*project.Graph, error) {
+	f.graphCalls++
 	return project.NewGraph(f.clones()), nil
 }
 
@@ -47,13 +43,6 @@ func (f *fakeProjects) Add(_ context.Context, p *project.Project) error {
 	}
 	f.put(p)
 	return nil
-}
-
-func (f *fakeProjects) put(p *project.Project) {
-	if f.byID == nil {
-		f.byID = make(map[uuid.UUID]*project.Project)
-	}
-	f.byID[p.ID()] = copyProject(p)
 }
 
 func (f *fakeProjects) SaveDependencies(_ context.Context, p *project.Project) error {
@@ -86,6 +75,21 @@ func (f *fakeProjects) Remove(_ context.Context, id uuid.UUID) error {
 
 func (f *fakeProjects) All(context.Context) ([]*project.Project, error) {
 	return f.clones(), nil
+}
+
+func (f *fakeProjects) put(p *project.Project) {
+	if f.byID == nil {
+		f.byID = make(map[uuid.UUID]*project.Project)
+	}
+	f.byID[p.ID()] = copyProject(p)
+}
+
+func (f *fakeProjects) clones() []*project.Project {
+	out := make([]*project.Project, 0, len(f.byID))
+	for _, p := range f.byID {
+		out = append(out, copyProject(p))
+	}
+	return out
 }
 
 type fakeProducts struct {
@@ -123,11 +127,12 @@ func (f *fakeProducts) ByName(_ context.Context, name project.Name) (*project.Pr
 }
 
 type fakeBuilds struct {
-	active map[uuid.UUID]bool
-	runs   []build.Run
-	order  []uuid.UUID
-	byID   map[uuid.UUID]build.Snapshot
-	steps  map[uuid.UUID][]build.Step
+	active   map[uuid.UUID]bool
+	runs     []build.Run
+	order    []uuid.UUID
+	byID     map[uuid.UUID]build.Snapshot
+	steps    map[uuid.UUID][]build.Step
+	onUpdate func()
 }
 
 func (f *fakeBuilds) HasActive(_ context.Context, id uuid.UUID) (bool, error) {
@@ -164,6 +169,9 @@ func (f *fakeBuilds) NextLeasable(context.Context) (*build.Build, error) {
 }
 
 func (f *fakeBuilds) UpdateByID(_ context.Context, id uuid.UUID, update build.Update) (*build.Build, error) {
+	if f.onUpdate != nil {
+		f.onUpdate()
+	}
 	b, err := f.load(id)
 	if err != nil {
 		return nil, err
@@ -288,15 +296,19 @@ func (f *fakeEvents) Publish(_ context.Context, events ...build.Event) error {
 }
 
 type fakeHeads struct {
-	commits map[string]string
-	errs    map[string]error
-	calls   []string
+	commits  map[string]string
+	errs     map[string]error
+	calls    []string
+	sequence bool
 }
 
 func (f *fakeHeads) Head(_ context.Context, repoURL, _ string) (string, error) {
 	f.calls = append(f.calls, repoURL)
 	if err := f.errs[repoURL]; err != nil {
 		return "", err
+	}
+	if f.sequence {
+		return repoURL + "@" + strconv.Itoa(len(f.calls)), nil
 	}
 	return f.commits[repoURL], nil
 }
@@ -308,6 +320,7 @@ type fakeTx struct {
 	logs     *fakeLogs
 	events   *fakeEvents
 	calls    int
+	inside   bool
 }
 
 func newFakeTx() *fakeTx {
@@ -330,7 +343,9 @@ func (f *fakeTx) Transact(ctx context.Context, fn func(usecase.Adapters) error) 
 		projects[id] = copyProject(p)
 	}
 	products := maps.Clone(f.products.byID)
+	f.inside = true
 	err := fn(f.adapters())
+	f.inside = false
 	if err != nil {
 		f.projects.byID = projects
 		f.products.byID = products
@@ -401,10 +416,32 @@ func newDiamond(t *testing.T) diamond {
 
 func (d diamond) trigger(t *testing.T, initiator *project.Project) uuid.UUID {
 	t.Helper()
-	runID, err := usecase.NewTriggerRun(d.tx, d.heads, usecase.NewCoordinator()).Execute(
+	runID, err := usecase.NewTriggerRun(d.tx, d.tx.projects, d.heads, usecase.NewCoordinator()).Execute(
 		t.Context(), usecase.RunRequest{ProjectID: initiator.ID(), Cause: build.CauseManual})
 	if err != nil {
 		t.Fatalf("TriggerRun.Execute() error: %v", err)
 	}
 	return runID
+}
+
+func (d diamond) lease(t *testing.T, workerID string, now time.Time) *usecase.Assignment {
+	t.Helper()
+	got, err := usecase.NewLeaseBuild(d.tx, usecase.NewCoordinator()).Execute(t.Context(), workerID, now)
+	if err != nil {
+		t.Fatalf("LeaseBuild.Execute() error: %v", err)
+	}
+	return got
+}
+
+func (d diamond) finish(t *testing.T, a *usecase.Assignment, workerID string, success bool) {
+	t.Helper()
+	err := usecase.NewFinishBuild(d.tx, usecase.NewCoordinator()).Execute(t.Context(), usecase.FinishInput{
+		BuildID:  a.BuildID,
+		WorkerID: workerID,
+		Success:  success,
+		Reason:   "done",
+	})
+	if err != nil {
+		t.Fatalf("FinishBuild.Execute() error: %v", err)
+	}
 }

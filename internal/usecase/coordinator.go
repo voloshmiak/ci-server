@@ -44,6 +44,11 @@ func (c *Coordinator) Handle(ctx context.Context, a Adapters, events []build.Eve
 	return nil
 }
 
+func lockGraph(ctx context.Context, a Adapters) error {
+	_, err := a.Projects.Graph(ctx)
+	return err
+}
+
 func didNotSucceed(status build.Status) bool {
 	return status == build.StatusFailed || status == build.StatusSkipped
 }
@@ -75,6 +80,9 @@ func skipDependents(ctx context.Context, a Adapters, graph *project.Graph, chang
 
 func skipBuild(reason string) build.Update {
 	return func(b *build.Build) error {
+		if b.Status() != build.StatusQueued {
+			return nil
+		}
 		return b.Skip(reason, time.Now().UTC())
 	}
 }
