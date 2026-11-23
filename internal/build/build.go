@@ -57,7 +57,8 @@ type Snapshot struct {
 
 func New(runID, projectID uuid.UUID, projectName, repoURL, branch, commit string, deps []DepRef) *Build {
 	id := uuid.NewV7()
-	return &Build{
+	now := time.Now().UTC()
+	b := &Build{
 		id:          id,
 		runID:       runID,
 		projectID:   projectID,
@@ -67,8 +68,15 @@ func New(runID, projectID uuid.UUID, projectName, repoURL, branch, commit string
 		commit:      commit,
 		deps:        slices.Clone(deps),
 		state:       queuedState{},
-		queuedAt:    time.Now().UTC(),
+		queuedAt:    now,
 	}
+	b.events = append(b.events, StatusChanged{
+		EventMeta: newEventMeta(id, now),
+		RunID:     runID,
+		ProjectID: projectID,
+		Status:    StatusQueued,
+	})
+	return b
 }
 
 func Restore(s Snapshot) (*Build, error) {
