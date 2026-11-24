@@ -14,7 +14,10 @@ func NewTransactionProvider(db *Database) *TransactionProvider {
 }
 
 func (p *TransactionProvider) Transact(ctx context.Context, fn func(usecase.Adapters) error) error {
-	return p.db.runInTx(ctx, func(_ *sql.Tx) error {
-		return fn(usecase.Adapters{})
+	return p.db.runInTx(ctx, func(tx *sql.Tx) error {
+		return fn(usecase.Adapters{
+			Projects: &transactionProjects{Projects: &Projects{sql: tx}},
+			Products: &Products{sql: tx},
+		})
 	})
 }
