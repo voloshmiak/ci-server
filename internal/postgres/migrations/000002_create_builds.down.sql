@@ -1,0 +1,6 @@
+DROP TABLE IF EXISTS build_log_sizes;
+DROP TABLE IF EXISTS build_logs;
+DROP TABLE IF EXISTS build_steps;
+DROP TABLE IF EXISTS build_dependencies;
+DROP TABLE IF EXISTS builds;
+DROP TABLE IF EXISTS runs;
