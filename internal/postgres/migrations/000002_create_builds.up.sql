@@ -11,6 +11,9 @@ CREATE TABLE builds
     id           UUID        PRIMARY KEY,
     run_id       UUID        NOT NULL REFERENCES runs (id),
     project_id   UUID        NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+    project_name TEXT        NOT NULL,
+    repo_url     TEXT        NOT NULL,
+    branch       TEXT        NOT NULL,
     status       TEXT        NOT NULL CHECK (status IN ('queued', 'running', 'success', 'failed', 'skipped')),
     commit       TEXT        NOT NULL DEFAULT '',
     reason       TEXT        NOT NULL DEFAULT '',
@@ -22,6 +25,8 @@ CREATE TABLE builds
 );
 
 CREATE INDEX builds_status_queued_at_idx ON builds (status, queued_at);
+CREATE INDEX builds_project_id_idx ON builds (project_id);
+CREATE INDEX builds_run_id_idx ON builds (run_id);
 
 CREATE TABLE build_dependencies
 (
