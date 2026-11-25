@@ -18,6 +18,9 @@ func (p *TransactionProvider) Transact(ctx context.Context, fn func(usecase.Adap
 		return fn(usecase.Adapters{
 			Projects: &transactionProjects{Projects: &Projects{sql: tx}},
 			Products: &Products{sql: tx},
+			Builds:   &transactionBuilds{Builds: &Builds{sql: tx}},
+			Logs:     &transactionLogs{sql: tx},
+			Events:   &eventPublisher{sql: tx},
 		})
 	})
 }
