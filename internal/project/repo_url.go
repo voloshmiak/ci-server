@@ -20,7 +20,12 @@ func NewRepoURL(s string) (RepoURL, error) {
 }
 
 func NewLocalRepoURL(absPath string) RepoURL {
-	return RepoURL{value: "file://" + absPath}
+	slashed := strings.ReplaceAll(absPath, `\`, "/")
+	if !strings.HasPrefix(slashed, "/") {
+		slashed = "/" + slashed
+	}
+	u := url.URL{Scheme: "file", Path: slashed}
+	return RepoURL{value: u.String()}
 }
 
 func RestoreRepoURL(s string) RepoURL { return RepoURL{value: s} }
