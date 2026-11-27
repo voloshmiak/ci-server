@@ -46,3 +46,19 @@ func TestNewLocalRepoURL(t *testing.T) {
 		t.Errorf("String() = %q", got.String())
 	}
 }
+
+func TestNewLocalRepoURLNormalizesPaths(t *testing.T) {
+	tests := []struct {
+		in   string
+		want string
+	}{
+		{in: "/srv/repos/core", want: "file:///srv/repos/core"},
+		{in: `C:\x`, want: "file:///C:/x"},
+		{in: "C:/x", want: "file:///C:/x"},
+	}
+	for _, tt := range tests {
+		if got := project.NewLocalRepoURL(tt.in).String(); got != tt.want {
+			t.Errorf("NewLocalRepoURL(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
