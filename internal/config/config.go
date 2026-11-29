@@ -3,6 +3,7 @@ package config
 import (
 	"net"
 	"net/url"
+	"time"
 
 	"github.com/caarlos0/env/v6"
 )
@@ -29,6 +30,21 @@ func (p Postgres) DSN() string {
 
 type HTTP struct {
 	Port string `env:"HTTP_PORT" envDefault:"8080"`
+}
+
+type Scheduler struct {
+	LeaseWait      time.Duration `env:"SCHEDULER_LEASE_WAIT" envDefault:"25s"`
+	WorkerTimeout  time.Duration `env:"SCHEDULER_WORKER_TIMEOUT" envDefault:"60s"`
+	ExpiryInterval time.Duration `env:"SCHEDULER_EXPIRY_INTERVAL" envDefault:"15s"`
+}
+
+type Poll struct {
+	Interval time.Duration `env:"POLL_INTERVAL" envDefault:"60s"`
+}
+
+type Seed struct {
+	Enabled bool   `env:"SEED_ENABLED" envDefault:"true"`
+	RepoDir string `env:"SEED_REPO_DIR" envDefault:"/repos"`
 }
 
 func Load[T any]() (*T, error) {

@@ -13,6 +13,8 @@ const (
 	shutdownTimeout                  = 10 * time.Second
 	readTimeout                      = 5 * time.Second
 	writeTimeoutDisabledForStreaming = 0
+	readHeaderTimeout                = 5 * time.Second
+	timeoutBody                      = `{"error":"request timeout"}`
 )
 
 type Controller interface {
@@ -28,6 +30,7 @@ type Server struct {
 type Route struct {
 	Pattern string
 	Handler http.Handler
+	Timeout time.Duration
 }
 
 type Options struct {
@@ -47,10 +50,11 @@ func New(opts Options) *Server {
 	return &Server{
 		api: api,
 		srv: &http.Server{
-			Addr:         ":" + opts.Port,
-			Handler:      Logging(logger)(root),
-			ReadTimeout:  readTimeout,
-			WriteTimeout: writeTimeoutDisabledForStreaming,
+			Addr:              ":" + opts.Port,
+			Handler:           Logging(logger)(root),
+			ReadHeaderTimeout: readHeaderTimeout,
+			ReadTimeout:       readTimeout,
+			WriteTimeout:      writeTimeoutDisabledForStreaming,
 		},
 		logger: logger,
 	}
@@ -59,7 +63,7 @@ func New(opts Options) *Server {
 func (s *Server) Register(controllers ...Controller) {
 	for _, c := range controllers {
 		r := c.Route()
-		s.api.Handle(r.Pattern, r.Handler)
+		s.api.Handle(r.Pattern, withTimeout(r.Handler, r.Timeout))
 	}
 }
 
@@ -84,4 +88,11 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		return nil
 	}
+}
+
+func withTimeout(h http.Handler, timeout time.Duration) http.Handler {
+	if timeout <= 0 {
+		return h
+	}
+	return http.TimeoutHandler(h, timeout, timeoutBody)
 }

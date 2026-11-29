@@ -1,6 +1,7 @@
 package http
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -83,4 +84,46 @@ func TestWriteInvalidBody(t *testing.T) {
 			}
 		})
 	}
+}
+
+type controllerTestCase struct {
+	name       string
+	ucErr      error
+	wantStatus int
+	wantBody   string
+}
+
+type response struct {
+	Status      int
+	ContentType string
+	Body        any
+}
+
+func responseOf(t *testing.T, rec *httptest.ResponseRecorder) response {
+	t.Helper()
+	return response{
+		Status:      rec.Code,
+		ContentType: rec.Header().Get("Content-Type"),
+		Body:        decodeJSON(t, rec.Body.String()),
+	}
+}
+
+func jsonResponse(t *testing.T, status int, body string) response {
+	t.Helper()
+	if body == "" {
+		return response{Status: status}
+	}
+	return response{Status: status, ContentType: "application/json", Body: decodeJSON(t, body)}
+}
+
+func decodeJSON(t *testing.T, s string) any {
+	t.Helper()
+	if s == "" {
+		return nil
+	}
+	var v any
+	if err := json.Unmarshal([]byte(s), &v); err != nil {
+		t.Fatalf("json.Unmarshal(%q) error: %v", s, err)
+	}
+	return v
 }
