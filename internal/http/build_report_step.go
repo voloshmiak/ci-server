@@ -68,6 +68,6 @@ func (s *ReportStep) Route() Route {
 	return Route{
 		Pattern: "POST /internal/v1/builds/{id}/steps",
 		Handler: s,
-		Timeout: workerRouteTimeout,
+		Timeout: defaultRouteTimeout,
 	}
 }

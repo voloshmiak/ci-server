@@ -38,6 +38,7 @@ func TestOpenAPIServesSpecAndDocs(t *testing.T) {
 func TestDocsPagesPinScalarVersion(t *testing.T) {
 	pages := map[string][]byte{
 		"scheduler": NewSchedulerDocs().page,
+		"api":       NewAPIDocs().page,
 	}
 	for name, page := range pages {
 		t.Run(name, func(t *testing.T) {

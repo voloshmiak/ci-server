@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"uuid"
 
+	"github.com/voloshmiak/ci-server/internal/build"
+	"github.com/voloshmiak/ci-server/internal/project"
 	"github.com/voloshmiak/ci-server/internal/usecase"
 )
 
@@ -56,4 +59,48 @@ func writeInvalidBody(rw http.ResponseWriter, r *http.Request, err error) {
 func writeInternalError(rw http.ResponseWriter, r *http.Request, err error) {
 	logRequestError(r, "internal error", err)
 	writeError(rw, r, http.StatusInternalServerError, "internal server error")
+}
+
+const (
+	msgNameTaken        = "project name already exists"
+	msgHasDependents    = "project has dependents"
+	msgBuildActive      = "project has an active build"
+	msgInvalidProductID = "invalid product id"
+	msgProductNotFound  = "product not found"
+)
+
+var projectFields = wireFields{
+	usecase.FieldName:      "name",
+	usecase.FieldRepoURL:   "repoUrl",
+	usecase.FieldBranch:    "branch",
+	usecase.FieldDependsOn: "dependsOn",
+}
+
+func writeDomainError(rw http.ResponseWriter, r *http.Request, err error, notFoundMsg string) {
+	switch {
+	case errors.Is(err, project.ErrValidation):
+		writeError(rw, r, http.StatusBadRequest, validationMessage(err, projectFields))
+	case errors.Is(err, project.ErrUnknownDependency):
+		writeError(rw, r, http.StatusBadRequest, validationMessage(err, projectFields))
+	case errors.Is(err, project.ErrNameTaken):
+		writeError(rw, r, http.StatusConflict, msgNameTaken)
+	case errors.Is(err, project.ErrCycle):
+		writeError(rw, r, http.StatusConflict, err.Error())
+	case errors.Is(err, project.ErrHasDependents):
+		writeError(rw, r, http.StatusConflict, msgHasDependents)
+	case errors.Is(err, project.ErrBuildActive):
+		writeError(rw, r, http.StatusConflict, msgBuildActive)
+	case errors.Is(err, usecase.ErrAlreadyActive):
+		writeError(rw, r, http.StatusConflict, msgRunActive)
+	case errors.Is(err, project.ErrNotFound):
+		writeError(rw, r, http.StatusNotFound, notFoundMsg)
+	case errors.Is(err, build.ErrNotFound):
+		writeError(rw, r, http.StatusNotFound, msgBuildNotFound)
+	default:
+		writeInternalError(rw, r, err)
+	}
+}
+
+func idFromPath(r *http.Request) (uuid.UUID, error) {
+	return uuid.Parse(r.PathValue("id"))
 }

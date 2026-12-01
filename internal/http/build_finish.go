@@ -55,6 +55,6 @@ func (f *FinishBuild) Route() Route {
 	return Route{
 		Pattern: "POST /internal/v1/builds/{id}/finish",
 		Handler: f,
-		Timeout: workerRouteTimeout,
+		Timeout: defaultRouteTimeout,
 	}
 }

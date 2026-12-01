@@ -38,6 +38,14 @@ type Scheduler struct {
 	ExpiryInterval time.Duration `env:"SCHEDULER_EXPIRY_INTERVAL" envDefault:"15s"`
 }
 
+type SchedulerClient struct {
+	URL string `env:"SCHEDULER_URL,required"`
+}
+
+type Static struct {
+	Dir string `env:"STATIC_DIR" envDefault:"web/dist"`
+}
+
 type Poll struct {
 	Interval time.Duration `env:"POLL_INTERVAL" envDefault:"60s"`
 }

@@ -86,6 +86,6 @@ func (c *CreateRun) Route() Route {
 	return Route{
 		Pattern: "POST /internal/v1/runs",
 		Handler: c,
-		Timeout: workerRouteTimeout,
+		Timeout: createRunTimeout,
 	}
 }
