@@ -52,6 +52,6 @@ func (h *Heartbeat) Route() Route {
 	return Route{
 		Pattern: "POST /internal/v1/builds/{id}/heartbeat",
 		Handler: h,
-		Timeout: workerRouteTimeout,
+		Timeout: defaultRouteTimeout,
 	}
 }

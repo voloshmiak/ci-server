@@ -36,6 +36,7 @@ type Route struct {
 type Options struct {
 	Port   string
 	Logger *slog.Logger
+	Static http.Handler
 }
 
 func New(opts Options) *Server {
@@ -45,7 +46,11 @@ func New(opts Options) *Server {
 	}
 	api := http.NewServeMux()
 	root := http.NewServeMux()
+	api.HandleFunc("/", unknownAPIRoute)
 	root.Handle("/api/", http.StripPrefix("/api", api))
+	if opts.Static != nil {
+		root.Handle("/", opts.Static)
+	}
 
 	return &Server{
 		api: api,
@@ -88,6 +93,10 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		return nil
 	}
+}
+
+func unknownAPIRoute(rw http.ResponseWriter, r *http.Request) {
+	writeError(rw, r, http.StatusNotFound, "not found")
 }
 
 func withTimeout(h http.Handler, timeout time.Duration) http.Handler {
