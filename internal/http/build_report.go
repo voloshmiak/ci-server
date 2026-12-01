@@ -15,7 +15,9 @@ const (
 	msgBuildLeaseLost  = "build lease lost"
 	msgWorkerIDMissing = "workerId must not be empty"
 
-	workerRouteTimeout = 10 * time.Second
+	defaultRouteTimeout = 10 * time.Second
+	createRunTimeout    = 60 * time.Second
+	triggerRunTimeout   = 65 * time.Second
 )
 
 func buildIDFromPath(r *http.Request) (uuid.UUID, error) {

@@ -366,6 +366,12 @@ const docTemplatescheduler = `{
                             "$ref": "#/definitions/http.errorResponse"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/http.errorResponse"
+                        }
+                    },
                     "413": {
                         "description": "Request Entity Too Large",
                         "schema": {
@@ -387,7 +393,7 @@ const docTemplatescheduler = `{
                     "text/html"
                 ],
                 "tags": [
-                    "System"
+                    "SchedulerDocs"
                 ],
                 "summary": "API Documentation",
                 "responses": {
@@ -406,7 +412,7 @@ const docTemplatescheduler = `{
                     "application/json"
                 ],
                 "tags": [
-                    "System"
+                    "SchedulerDocs"
                 ],
                 "summary": "API Specification",
                 "responses": {

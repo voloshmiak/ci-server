@@ -56,6 +56,6 @@ func (a *AppendLog) Route() Route {
 	return Route{
 		Pattern: "POST /internal/v1/builds/{id}/logs",
 		Handler: a,
-		Timeout: workerRouteTimeout,
+		Timeout: defaultRouteTimeout,
 	}
 }
