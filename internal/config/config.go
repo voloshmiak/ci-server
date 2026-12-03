@@ -42,6 +42,14 @@ type SchedulerClient struct {
 	URL string `env:"SCHEDULER_URL,required"`
 }
 
+type Worker struct {
+	ID             string        `env:"WORKER_ID"`
+	Slots          int           `env:"WORKER_SLOTS" envDefault:"2"`
+	BuildLimit     time.Duration `env:"WORKER_BUILD_LIMIT" envDefault:"10m"`
+	HeartbeatEvery time.Duration `env:"WORKER_HEARTBEAT_EVERY" envDefault:"15s"`
+	LogFlushEvery  time.Duration `env:"WORKER_LOG_FLUSH_EVERY" envDefault:"300ms"`
+}
+
 type Static struct {
 	Dir string `env:"STATIC_DIR" envDefault:"web/dist"`
 }
