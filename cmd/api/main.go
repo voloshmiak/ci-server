@@ -16,14 +16,14 @@ import (
 
 	"github.com/voloshmiak/ci-server/internal/config"
 	"github.com/voloshmiak/ci-server/internal/docs/api"
-	apihttp "github.com/voloshmiak/ci-server/internal/http"
+	cihttp "github.com/voloshmiak/ci-server/internal/http"
 	"github.com/voloshmiak/ci-server/internal/lifecycle"
 	"github.com/voloshmiak/ci-server/internal/postgres"
 	"github.com/voloshmiak/ci-server/internal/schedulerclient"
 	"github.com/voloshmiak/ci-server/internal/usecase"
 )
 
-const dbConnectTimeout = 10 * time.Second
+const dbConnectWait = 60 * time.Second
 
 type appConfig struct {
 	Postgres        config.Postgres
@@ -73,9 +73,7 @@ func run(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	pingCtx, cancel := context.WithTimeout(ctx, dbConnectTimeout)
-	defer cancel()
-	db, err := postgres.New(pingCtx, cfg.Postgres.DSN(), logger)
+	db, err := postgres.Connect(ctx, cfg.Postgres.DSN(), logger, dbConnectWait)
 	if err != nil {
 		return fmt.Errorf("connect to postgres: %w", err)
 	}
@@ -108,28 +106,28 @@ func run(logger *slog.Logger) error {
 	fetchBuild := usecase.NewFetchBuild(builds)
 	readLog := usecase.NewReadLog(builds)
 
-	server := apihttp.New(apihttp.Options{
+	server := cihttp.New(cihttp.Options{
 		Port:   cfg.HTTP.Port,
 		Logger: logger,
-		Static: apihttp.NewStatic(cfg.Static.Dir),
+		Static: cihttp.NewStatic(cfg.Static.Dir),
 	})
 	server.Register(
-		apihttp.NewAPIDocs(),
-		apihttp.NewAPIOpenAPI(api.SwaggerInfoapi.ReadDoc()),
-		apihttp.NewHealth(),
-		apihttp.NewListProducts(listProducts),
-		apihttp.NewCreateProduct(createProduct),
-		apihttp.NewFetchGraph(fetchGraph),
-		apihttp.NewCreateProject(createProject),
-		apihttp.NewFetchProject(fetchProject),
-		apihttp.NewDeleteProject(deleteProject),
-		apihttp.NewSetDependencies(setDependencies),
-		apihttp.NewTriggerRun(scheduler),
-		apihttp.NewFetchStats(fetchStats),
-		apihttp.NewFetchBuild(fetchBuild),
-		apihttp.NewReadLog(readLog),
-		apihttp.NewBuildEvents(listener, fetchBuild),
-		apihttp.NewLogStream(listener, readLog),
+		cihttp.NewAPIDocs(),
+		cihttp.NewAPIOpenAPI(api.SwaggerInfoapi.ReadDoc()),
+		cihttp.NewHealth(),
+		cihttp.NewListProducts(listProducts),
+		cihttp.NewCreateProduct(createProduct),
+		cihttp.NewFetchGraph(fetchGraph),
+		cihttp.NewCreateProject(createProject),
+		cihttp.NewFetchProject(fetchProject),
+		cihttp.NewDeleteProject(deleteProject),
+		cihttp.NewSetDependencies(setDependencies),
+		cihttp.NewTriggerRun(scheduler),
+		cihttp.NewFetchStats(fetchStats),
+		cihttp.NewFetchBuild(fetchBuild),
+		cihttp.NewReadLog(readLog),
+		cihttp.NewBuildEvents(listener, fetchBuild),
+		cihttp.NewLogStream(listener, readLog),
 	)
 
 	return lifecycle.Run(ctx, server, listener)

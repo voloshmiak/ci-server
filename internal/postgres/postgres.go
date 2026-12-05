@@ -117,3 +117,25 @@ func (d *Database) runInTx(ctx context.Context, fn func(tx *sql.Tx) error) (err 
 	}
 	return nil
 }
+
+const connectRetryInterval = time.Second
+
+func Connect(ctx context.Context, dsn string, logger *slog.Logger, wait time.Duration) (*Database, error) {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	for {
+		db, err := New(ctx, dsn, logger)
+		if err == nil {
+			return db, nil
+		}
+		if ctx.Err() != nil {
+			return nil, err
+		}
+		logger.Warn("connect to postgres failed, retrying", "err", err)
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(connectRetryInterval):
+		}
+	}
+}
