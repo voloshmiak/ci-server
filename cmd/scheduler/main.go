@@ -18,14 +18,14 @@ import (
 	"github.com/voloshmiak/ci-server/internal/docs/scheduler"
 	"github.com/voloshmiak/ci-server/internal/expiry"
 	"github.com/voloshmiak/ci-server/internal/gitcli"
-	"github.com/voloshmiak/ci-server/internal/http"
+	cihttp "github.com/voloshmiak/ci-server/internal/http"
 	"github.com/voloshmiak/ci-server/internal/lifecycle"
 	"github.com/voloshmiak/ci-server/internal/poll"
 	"github.com/voloshmiak/ci-server/internal/postgres"
 	"github.com/voloshmiak/ci-server/internal/usecase"
 )
 
-const dbConnectTimeout = 10 * time.Second
+const dbConnectWait = 60 * time.Second
 
 type appConfig struct {
 	Postgres  config.Postgres
@@ -60,9 +60,7 @@ func run(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	pingCtx, cancel := context.WithTimeout(ctx, dbConnectTimeout)
-	defer cancel()
-	db, err := postgres.New(pingCtx, cfg.Postgres.DSN(), logger)
+	db, err := postgres.Connect(ctx, cfg.Postgres.DSN(), logger, dbConnectWait)
 	if err != nil {
 		return fmt.Errorf("connect to postgres: %w", err)
 	}
@@ -100,17 +98,17 @@ func run(logger *slog.Logger) error {
 		}
 	}
 
-	server := http.New(http.Options{Port: cfg.HTTP.Port, Logger: logger})
+	server := cihttp.New(cihttp.Options{Port: cfg.HTTP.Port, Logger: logger})
 	server.Register(
-		http.NewSchedulerDocs(),
-		http.NewSchedulerOpenAPI(scheduler.SwaggerInfoscheduler.ReadDoc()),
-		http.NewHealth(),
-		http.NewCreateRun(triggerRun),
-		http.NewLeaseBuild(leaseBuild, http.LeaseOptions{Wait: cfg.Scheduler.LeaseWait}),
-		http.NewHeartbeat(heartbeat),
-		http.NewAppendLog(appendLog),
-		http.NewReportStep(reportStep),
-		http.NewFinishBuild(finishBuild),
+		cihttp.NewSchedulerDocs(),
+		cihttp.NewSchedulerOpenAPI(scheduler.SwaggerInfoscheduler.ReadDoc()),
+		cihttp.NewHealth(),
+		cihttp.NewCreateRun(triggerRun),
+		cihttp.NewLeaseBuild(leaseBuild, cihttp.LeaseOptions{Wait: cfg.Scheduler.LeaseWait}),
+		cihttp.NewHeartbeat(heartbeat),
+		cihttp.NewAppendLog(appendLog),
+		cihttp.NewReportStep(reportStep),
+		cihttp.NewFinishBuild(finishBuild),
 	)
 
 	pollWorker := poll.NewWorker(pollRepositories, poll.Options{Interval: cfg.Poll.Interval, Logger: logger})
