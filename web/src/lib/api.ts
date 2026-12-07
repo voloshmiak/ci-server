@@ -10,6 +10,9 @@ export interface Project {
   status?: BuildStatus
   weather?: string
   successRate: number
+  successCount: number
+  failedCount: number
+  meanDurationMs: number
   lastPollError: string
 }
 
@@ -37,6 +40,7 @@ export interface Build {
   projectName: string
   commit: string
   reason: string
+  cause: string
   status: BuildStatus
   queuedAt: string
   startedAt?: string
@@ -94,6 +98,47 @@ export class ApiError extends Error {
     this.status = status
     this.field = field
   }
+}
+
+const projectNameTaken = 'project name already exists'
+const productNameTaken = 'product name already exists'
+const cyclePrefix = 'dependency cycle'
+
+export function projectFieldOf(e: ApiError): string | null {
+  if (e.field) {
+    return e.field
+  }
+  if (e.status === 409 && e.message === projectNameTaken) {
+    return 'name'
+  }
+  if (e.status === 409 && e.message.startsWith(cyclePrefix)) {
+    return 'dependsOn'
+  }
+  return null
+}
+
+export interface RunNotice {
+  kind: 'warn' | 'error'
+  text: string
+}
+
+const runAlreadyActive = 'project already has an active build'
+
+export function describeRunError(e: unknown): RunNotice {
+  if (e instanceof ApiError && e.status === 409 && e.message === runAlreadyActive) {
+    return { kind: 'warn', text: e.message }
+  }
+  return { kind: 'error', text: e instanceof Error ? e.message : 'Failed to start the run' }
+}
+
+export function productFieldOf(e: ApiError): string | null {
+  if (e.field === 'name') {
+    return 'name'
+  }
+  if (e.status === 409 && e.message === productNameTaken) {
+    return 'name'
+  }
+  return null
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

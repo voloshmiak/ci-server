@@ -1,24 +1,22 @@
 export type WeatherValue = 'none' | 'sunny' | 'partly-cloudy' | 'cloudy' | 'rain' | 'storm'
 
 export interface WeatherInfo {
-  icon: string
+  value: WeatherValue
   hint: string
 }
 
-const table: Record<WeatherValue, WeatherInfo> = {
-  none: { icon: '➖', hint: 'No finished builds yet' },
-  sunny: { icon: '☀️', hint: 'Stable: more than 80% of the last 5 builds passed' },
-  'partly-cloudy': { icon: '⛅', hint: 'Mostly stable: more than 60% of the last 5 builds passed' },
-  cloudy: { icon: '☁️', hint: 'Unstable: more than 40% of the last 5 builds passed' },
-  rain: { icon: '🌧️', hint: 'Failing often: more than 20% of the last 5 builds passed' },
-  storm: { icon: '⛈️', hint: 'Broken: 20% or fewer of the last 5 builds passed' },
+const hints: Record<WeatherValue, string> = {
+  none: 'No finished builds yet',
+  sunny: 'Stable: more than 80% of the last 5 builds passed',
+  'partly-cloudy': 'Mostly stable: more than 60% of the last 5 builds passed',
+  cloudy: 'Unstable: more than 40% of the last 5 builds passed',
+  rain: 'Failing often: more than 20% of the last 5 builds passed',
+  storm: 'Broken: 20% or fewer of the last 5 builds passed',
 }
 
-export const weatherValues = Object.keys(table) as WeatherValue[]
+export const weatherValues = Object.keys(hints) as WeatherValue[]
 
 export function weatherInfo(value: string | undefined): WeatherInfo {
-  if (value && value in table) {
-    return table[value as WeatherValue]
-  }
-  return table.none
+  const known = value && value in hints ? (value as WeatherValue) : 'none'
+  return { value: known, hint: hints[known] }
 }
