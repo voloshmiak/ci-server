@@ -1,0 +1,12 @@
+.weather {
+  display: inline-flex;
+  flex: none;
+  color: var(--graphite);
+  cursor: help;
+  vertical-align: middle;
+}
+
+.weather svg {
+  width: 18px;
+  height: 18px;
+}
