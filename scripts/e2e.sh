@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 
 PORT="${CI_PORT:-8080}"
 BASE="http://localhost:${PORT}/api"
-DEADLINE_SECONDS=180
+DEADLINE_SECONDS="${E2E_TIMEOUT:-180}"
 export CI_PORT="$PORT"
 
 fail() {
@@ -144,5 +144,45 @@ echo "5 projects after restart"
 
 CI_PORT=18080 docker compose config | grep -q 'published: "18080"' || fail "CI_PORT is not applied to the api port mapping"
 echo "CI_PORT mapping ok"
+
+if [ -n "${SELF_REPO_URL:-}" ]; then
+    self_branch="${SELF_REPO_BRANCH:-main}"
+    payload=$(py '
+import json, sys
+print(json.dumps({"name": "ci-server", "repoUrl": sys.argv[1], "branch": sys.argv[2]}))
+' "$SELF_REPO_URL" "$self_branch")
+    self_id=$(curl -fsS -X POST -H 'Content-Type: application/json' -d "$payload" "${BASE}/projects" | py '
+import json, sys
+print(json.load(sys.stdin)["id"])
+') || fail "could not create the self-build project"
+    curl -fsS -X POST "${BASE}/projects/${self_id}/runs" >/dev/null || fail "could not trigger the self-build run"
+    self_start=$(date +%s)
+    self_status=""
+    while :; do
+        elapsed=$(( $(date +%s) - self_start ))
+        [ "$elapsed" -le "$DEADLINE_SECONDS" ] || fail "self-build not finished within ${DEADLINE_SECONDS}s"
+        self_status=$(graph | statuses | awk '$1 == "ci-server" {print $2}')
+        case "$self_status" in
+            success | failed) break ;;
+        esac
+        sleep 3
+    done
+    self_build_id=$(curl -fsS "${BASE}/projects/${self_id}" | py '
+import json, sys
+print(json.load(sys.stdin)["builds"][0]["id"])
+')
+    if [ "$self_status" != "success" ]; then
+        curl -fsS "${BASE}/builds/${self_build_id}/logs" | py '
+import json, sys
+print("".join(c["text"] for c in json.load(sys.stdin))[-3000:])
+' >&2 || true
+        fail "self-build finished with status ${self_status}"
+    fi
+    echo "self-build succeeded after $(( $(date +%s) - self_start ))s"
+    curl -fsS "${BASE}/builds/${self_build_id}/logs" | py '
+import json, sys
+print("".join(c["text"] for c in json.load(sys.stdin))[-1500:])
+'
+fi
 
 echo "e2e passed"
