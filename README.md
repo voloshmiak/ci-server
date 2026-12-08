@@ -1,0 +1,43 @@
+# Flocci
+
+Flocci is a small continuous integration server written in Go.
+
+## Quick start
+
+```sh
+git clone https://github.com/voloshmiak/ci-server.git
+cd ci-server
+docker compose up
+```
+
+Open http://localhost:8080. Docker with Compose is the only requirement.
+
+Set `CI_PORT` to publish the web interface on another port:
+
+```sh
+CI_PORT=9090 docker compose up
+```
+
+## Running without Compose
+
+Copy `.env.example` to `.env`, start PostgreSQL, build the interface with `npm run build` in `web` and start the services from the repository root:
+
+```sh
+go run ./cmd/scheduler
+go run ./cmd/api
+go run ./cmd/worker
+```
+
+The api and the scheduler listen on `HTTP_PORT`, so locally they need different values. The example file gives the api `8080` and expects the scheduler at `SCHEDULER_URL=http://localhost:8081`, so start the scheduler with `HTTP_PORT=8081`.
+
+## Services
+
+- `cmd/api` serves the web interface, the public REST API and the server-sent event streams.
+- `cmd/scheduler` owns the queue, polls repositories every 60 seconds, leases builds to workers and expires lost workers.
+- `cmd/worker` has no database access. It leases a build from the scheduler, clones the repository, runs every step in a fresh container through the Docker API and streams the log back.
+
+Scale the workers with:
+
+```sh
+docker compose up --scale worker=3
+```
