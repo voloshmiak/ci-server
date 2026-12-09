@@ -12,6 +12,12 @@ docker compose up
 
 Open http://localhost:8080. Docker with Compose is the only requirement.
 
+Compose pulls prebuilt `api`, `scheduler` and `worker` images for `linux/amd64` and `linux/arm64` from `ghcr.io/voloshmiak/ci-server`. They are published from `main` by the `images` workflow. To run local changes, build the images from source:
+
+```sh
+docker compose up --build
+```
+
 Set `CI_PORT` to publish the web interface on another port:
 
 ```sh

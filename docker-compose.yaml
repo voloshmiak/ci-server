@@ -17,6 +17,7 @@ services:
     restart: unless-stopped
 
   scheduler:
+    image: ghcr.io/voloshmiak/ci-server/scheduler:latest
     build:
       context: .
       target: scheduler
@@ -44,6 +45,7 @@ services:
     restart: unless-stopped
 
   api:
+    image: ghcr.io/voloshmiak/ci-server/api:latest
     build:
       context: .
       target: api
@@ -65,6 +67,7 @@ services:
     restart: unless-stopped
 
   worker:
+    image: ghcr.io/voloshmiak/ci-server/worker:latest
     build:
       context: .
       target: worker
