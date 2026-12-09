@@ -47,3 +47,10 @@ Scale the workers with:
 ```sh
 docker compose up --scale worker=3
 ```
+
+## Security
+
+Flocci is meant for local use with trusted code only.
+
+- The worker mounts `/var/run/docker.sock`, which gives it full control of the Docker host. Build containers do not get the socket and run with CPU and memory limits, but they execute whatever the registered repository contains. Do not register repositories you do not trust.
+- The web interface and the API have no authentication. Compose publishes them on all interfaces, so do not expose `CI_PORT` to an untrusted network.
