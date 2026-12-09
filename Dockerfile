@@ -1,4 +1,4 @@
-FROM node:22-alpine AS web
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web
 
 WORKDIR /web
 
@@ -8,7 +8,10 @@ RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM golang:1.27-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+
+ARG TARGETOS=linux
+ARG TARGETARCH
 
 WORKDIR /src
 
@@ -17,7 +20,7 @@ RUN go mod download
 
 COPY . .
 RUN for cmd in api scheduler worker; do \
-        CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/$cmd ./cmd/$cmd || exit 1; \
+        CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/$cmd ./cmd/$cmd || exit 1; \
     done
 
 FROM alpine:3.20 AS api
