@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project name="calc" default="test">
+  <target name="compile">
+    <mkdir dir="build/classes"/>
+    <javac srcdir="src" destdir="build/classes" includeantruntime="false" release="21"/>
+  </target>
+  <target name="test" depends="compile">
+    <mkdir dir="build/test-classes"/>
+    <javac srcdir="test" destdir="build/test-classes" classpath="build/classes" includeantruntime="false" release="21"/>
+    <java classname="sample.CalcTest" classpath="build/classes:build/test-classes" fork="true" failonerror="true"/>
+  </target>
+</project>

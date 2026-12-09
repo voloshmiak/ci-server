@@ -1,3 +1,7 @@
 .idea/
 gg/
 __pycache__/
+.env
+tmp/
+web/node_modules/
+web/dist/

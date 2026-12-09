@@ -1,0 +1,9 @@
+.git
+.env
+gg
+.superpowers
+.idea
+web/node_modules
+web/dist
+tmp
+*.exe

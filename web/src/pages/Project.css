@@ -1,0 +1,31 @@
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin-bottom: 24px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.deps {
+  padding: 24px;
+}
+
+.deps .checks {
+  margin-bottom: 0;
+}
+
+.deps .alert {
+  margin-top: 20px;
+}
+
+@media (max-width: 760px) {
+  .deps {
+    padding: 20px;
+  }
+}
